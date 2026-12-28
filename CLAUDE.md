@@ -145,6 +145,14 @@ Passwordless email-based auth, then a bearer token for the API/WS:
 
 **Dual-run rollout**: the `:enforce_auth` app flag (default `false`, overridable via `ENFORCE_AUTH` env) gates all rejection. When `false`, the plugs and `authorize_*` helpers assign identity and log what they *would* block but never reject — so pre-token clients keep working; when `true`, missing/invalid credentials get 401 and ownership failures 403. Flip it once the Unity client and batteries send tokens. **Batteries** (machine callers that can't do magic-link) authenticate with a service API key: `POST /batteries/register` (gated by the `BATTERY_PROVISION_TOKEN`) provisions a key via `Batteries.provision_battery_credential/2` (only the SHA-256 hash is stored, in `battery_credentials`), returned once as `api_key`.
 
+### Private bldgs
+
+`BldgServer.Privacy` closes a bldg and all inside it to everyone but the battery credential that closed it (its row id, not its type or email: anyone can have those while registration is open), the service key, residents in the private bldg's own `owners`, and whoever holds a **view token** for it. **It is always enforced, `:enforce_auth` on or off**, and an outsider gets a 404, never a 403.
+
+- `POST /v1/bldgs/:address/private`, `DELETE` the same, `POST /v1/bldgs/:address/view_token` → `{token, seconds}`; a battery's key or the service's. The ground cannot be closed. The service can hand a bldg to a new credential with `battery_key`, for a battery that lost its key.
+- A view token (`Phoenix.Token`, 15 minutes) reads one private bldg and writes nothing. REST takes it as the bearer token, a floor channel in its **join** params (`token`), not in the socket's address, which is logged; `"view_token"` on the channel renews it, and the channel is closed when it ends.
+- **A new read must go through it**: `PrivateAccess.see!/2` for one row, `PrivateAccess.visible/2` for a list. Writes are guarded by `guard_private_writes` and `authorize_*`. Broadcasts and `previous_messages` notes stop at the private bldg (`Privacy.floors_told/2`).
+
 ### Resident Action Protocol
 
 `POST /v1/residents/act` is a single endpoint that fans out via pattern-matching on `action_type` in `ResidentController.act/2` (each clause delegates to a `Residents` function): `MOVE`, `TURN`, `SAY`, `ENTER_BLDG`, `ENTER_BLDG_FLR`, `EXIT_BLDG`, and `change_view_mode`. Adding an action means adding a matching `act/2` clause plus its context function; there is no generic dispatcher. State changes persist via `Residents.update_resident/2`, which broadcasts `resident_updated` on the floor channel so other clients reconcile.

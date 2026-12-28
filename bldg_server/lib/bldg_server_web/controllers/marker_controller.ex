@@ -3,12 +3,12 @@ defmodule BldgServerWeb.MarkerController do
 
   alias BldgServer.Relations
   alias BldgServer.Relations.Marker
-  alias BldgServerWeb.ResidentAuth
+  alias BldgServerWeb.{PrivateAccess, ResidentAuth}
 
   action_fallback BldgServerWeb.FallbackController
 
   def index(conn, _params) do
-    markers = Relations.list_markers()
+    markers = PrivateAccess.visible(conn, Relations.list_markers())
     render(conn, "index.json", markers: markers)
   end
 
@@ -27,7 +27,7 @@ defmodule BldgServerWeb.MarkerController do
   end
 
   def show(conn, %{"id" => id}) do
-    marker = Relations.get_marker!(id)
+    marker = PrivateAccess.see!(conn, Relations.get_marker!(id))
     render(conn, "show.json", marker: marker)
   end
 
@@ -87,14 +87,14 @@ defmodule BldgServerWeb.MarkerController do
   def look(conn, %{"flr" => flr}) do
     # unescape the flr parameter
     decoded_flr = URI.decode(flr)
-    markers = Relations.list_markers_in_flr(decoded_flr)
+    markers = PrivateAccess.visible(conn, Relations.list_markers_in_flr(decoded_flr))
     render(conn, "look.json", markers: markers)
   end
 
   def scan(conn, %{"flr" => flr}) do
     # unescape the flr parameter
     decoded_flr = URI.decode(flr)
-    markers = Relations.list_all_markers_in_flr(decoded_flr)
+    markers = PrivateAccess.visible(conn, Relations.list_all_markers_in_flr(decoded_flr))
     render(conn, "look.json", markers: markers)
   end
 end

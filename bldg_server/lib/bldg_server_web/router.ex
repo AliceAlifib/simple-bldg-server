@@ -16,6 +16,8 @@ defmodule BldgServerWeb.Router do
       require_battery_provisioning: 2
     ]
 
+  import BldgServerWeb.PrivateAccess, only: [fetch_view_token: 2, guard_private_writes: 2]
+
   # Base: parse JSON and resolve the bearer token into the calling principal —
   # a resident (:current_resident), the trusted service (:current_service), or a
   # battery (:current_battery). Battery resolution is last and short-circuits
@@ -26,6 +28,9 @@ defmodule BldgServerWeb.Router do
     plug(:fetch_current_resident)
     plug(:fetch_current_service)
     plug(:fetch_current_battery)
+    # private bldgs, whether or not :enforce_auth is on
+    plug(:fetch_view_token)
+    plug(:guard_private_writes)
   end
 
   # Trusted first-party service (alice-in-goals). Always enforced.
@@ -68,6 +73,11 @@ defmodule BldgServerWeb.Router do
     get("/bldgs/look/:flr", BldgController, :look)
     get("/bldgs/scan/:flr", BldgController, :scan)
     post("/bldgs/build", BldgController, :build)
+    # Private bldgs (BldgServer.Privacy): these three always need a battery's key, or the service's.
+    post("/bldgs/:address/private", PrivacyController, :make_private)
+    delete("/bldgs/:address/private", PrivacyController, :make_public)
+    post("/bldgs/:address/view_token", PrivacyController, :view_token)
+
     post("/bldgs/:address/relocate_to/:new_address", BldgController, :relocate)
     post("/bldgs/:address/favorite_view_points", BldgController, :add_favorite_view_point)
 

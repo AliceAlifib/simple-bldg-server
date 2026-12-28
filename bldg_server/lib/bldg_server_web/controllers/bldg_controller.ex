@@ -3,12 +3,12 @@ defmodule BldgServerWeb.BldgController do
 
   alias BldgServer.Buildings
   alias BldgServer.Buildings.Bldg
-  alias BldgServerWeb.ResidentAuth
+  alias BldgServerWeb.{PrivateAccess, ResidentAuth}
 
   action_fallback(BldgServerWeb.FallbackController)
 
   def index(conn, _params) do
-    bldgs = Buildings.list_bldgs()
+    bldgs = PrivateAccess.visible(conn, Buildings.list_bldgs())
     render(conn, "index.json", bldgs: bldgs)
   end
 
@@ -44,7 +44,7 @@ defmodule BldgServerWeb.BldgController do
   def show(conn, %{"address" => address}) do
     # unescape the address parameter
     decoded_address = URI.decode(address)
-    bldg = Buildings.get_bldg!(decoded_address)
+    bldg = PrivateAccess.see!(conn, Buildings.get_bldg!(decoded_address))
     render(conn, "show.json", bldg: bldg)
   end
 
@@ -102,17 +102,17 @@ defmodule BldgServerWeb.BldgController do
     # unescape the flr parameter
     decoded_flr = URI.decode(flr)
     container_bldg_addr = Buildings.get_flr_bldg(decoded_flr)
-    container = Buildings.get_bldg!(container_bldg_addr)
+    container = PrivateAccess.see!(conn, Buildings.get_bldg!(container_bldg_addr))
     bldgs = Buildings.list_bldgs_in_flr(decoded_flr)
-    render(conn, "look.json", bldgs: [container | bldgs])
+    render(conn, "look.json", bldgs: [container | PrivateAccess.visible(conn, bldgs)])
   end
 
   def scan(conn, %{"flr" => flr}) do
     decoded_flr = URI.decode(flr)
     container_bldg_addr = Buildings.get_flr_bldg(decoded_flr)
-    container = Buildings.get_bldg!(container_bldg_addr)
+    container = PrivateAccess.see!(conn, Buildings.get_bldg!(container_bldg_addr))
     bldgs = Buildings.list_all_bldgs_in_flr(decoded_flr)
-    render(conn, "look.json", bldgs: [container | bldgs])
+    render(conn, "look.json", bldgs: [container | PrivateAccess.visible(conn, bldgs)])
   end
 
   def build(conn, %{"entity" => entity}) do
@@ -139,7 +139,7 @@ defmodule BldgServerWeb.BldgController do
   def show_by_bldg_url(conn, %{"bldg_url" => escaped_bldg_url}) do
     bldg_url = URI.decode(escaped_bldg_url)
 
-    case Buildings.get_by_bldg_url(bldg_url) do
+    case visible_or_nil(conn, Buildings.get_by_bldg_url(bldg_url)) do
       nil ->
         conn
         |> put_status(:not_found)
@@ -150,13 +150,16 @@ defmodule BldgServerWeb.BldgController do
     end
   end
 
+  defp visible_or_nil(_conn, nil), do: nil
+  defp visible_or_nil(conn, bldg), do: if(PrivateAccess.sees?(conn, bldg), do: bldg)
+
   @doc """
   Receives a web_url & returns the address of the bldg matching it.
   """
   def resolve_address(conn, %{"web_url" => escaped_web_url}) do
     web_url = URI.decode(escaped_web_url)
 
-    case Buildings.get_by_web_url(web_url) do
+    case visible_or_nil(conn, Buildings.get_by_web_url(web_url)) do
       nil ->
         conn
         |> put_status(:not_found)

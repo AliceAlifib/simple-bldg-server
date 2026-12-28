@@ -22,8 +22,9 @@ defmodule BldgServerWeb.ResidentAuth do
   import Phoenix.Controller, only: [json: 2]
   require Logger
 
-  alias BldgServer.{Buildings, Residents, ResidentsAuth}
+  alias BldgServer.{Buildings, Privacy, Residents, ResidentsAuth}
   alias BldgServer.ResidentsAuth.Session
+  alias BldgServerWeb.PrivateAccess
 
   def enforce_auth?, do: Application.get_env(:bldg_server, :enforce_auth, false)
 
@@ -118,6 +119,10 @@ defmodule BldgServerWeb.ResidentAuth do
       conn.assigns[:current_resident] || machine?(conn) ->
         conn
 
+      # a view token reads the one private bldg it is for (BldgServerWeb.PrivateAccess)
+      conn.assigns[:view_token] ->
+        conn
+
       enforce_auth?() ->
         conn
         |> put_status(:unauthorized)
@@ -152,7 +157,9 @@ defmodule BldgServerWeb.ResidentAuth do
   logs a would-be denial and returns `:ok`.
   """
   def authorize_bldg(conn, %Buildings.Bldg{} = bldg) do
-    authorize(conn, fn email -> Buildings.is_authorized_owner?(email, bldg) end, bldg.bldg_url)
+    if PrivateAccess.sees?(conn, bldg),
+      do: authorize(conn, fn email -> Buildings.is_authorized_owner?(email, bldg) end, bldg.bldg_url),
+      else: {:error, :not_found}
   end
 
   def authorize_bldg(conn, nil), do: authorize(conn, fn _ -> false end, "nil-bldg")
@@ -165,7 +172,9 @@ defmodule BldgServerWeb.ResidentAuth do
         addr -> safe_get_bldg(addr)
       end
 
-    authorize(conn, fn email -> Buildings.is_authorized_owner?(email, container) end, "flr:#{flr}")
+    if Privacy.closed?([flr], PrivateAccess.viewer(conn)),
+      do: {:error, :not_found},
+      else: authorize(conn, fn email -> Buildings.is_authorized_owner?(email, container) end, "flr:#{flr}")
   end
 
   @doc "Authorizes that the current resident is `resident_id` themselves (self-only actions)."
