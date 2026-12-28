@@ -3,12 +3,12 @@ defmodule BldgServerWeb.RoadController do
 
   alias BldgServer.Relations
   alias BldgServer.Relations.Road
-  alias BldgServerWeb.ResidentAuth
+  alias BldgServerWeb.{PrivateAccess, ResidentAuth}
 
   action_fallback BldgServerWeb.FallbackController
 
   def index(conn, _params) do
-    roads = Relations.list_roads()
+    roads = PrivateAccess.visible(conn, Relations.list_roads())
     render(conn, "index.json", roads: roads)
   end
 
@@ -27,7 +27,7 @@ defmodule BldgServerWeb.RoadController do
   end
 
   def show(conn, %{"id" => id}) do
-    road = Relations.get_road!(id)
+    road = PrivateAccess.see!(conn, Relations.get_road!(id))
     render(conn, "show.json", road: road)
   end
 
@@ -87,14 +87,14 @@ defmodule BldgServerWeb.RoadController do
   def look(conn, %{"flr" => flr}) do
     # unescape the flr parameter
     decoded_flr = URI.decode(flr)
-    roads = Relations.list_roads_in_flr(decoded_flr)
+    roads = PrivateAccess.visible(conn, Relations.list_roads_in_flr(decoded_flr))
     render(conn, "look.json", roads: roads)
   end
 
   def scan(conn, %{"flr" => flr}) do
     # unescape the flr parameter
     decoded_flr = URI.decode(flr)
-    roads = Relations.list_all_roads_in_flr(decoded_flr)
+    roads = PrivateAccess.visible(conn, Relations.list_all_roads_in_flr(decoded_flr))
     render(conn, "look.json", roads: roads)
   end
 

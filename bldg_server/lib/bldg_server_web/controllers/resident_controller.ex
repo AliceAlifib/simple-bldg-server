@@ -6,14 +6,14 @@ defmodule BldgServerWeb.ResidentController do
   alias BldgServer.Residents.Resident
   alias BldgServer.ResidentsAuth
   alias BldgServer.ResidentsAuth.Session
-  alias BldgServerWeb.ResidentAuth
+  alias BldgServerWeb.{PrivateAccess, ResidentAuth}
 
   action_fallback BldgServerWeb.FallbackController
 
   def verification_expiration_time, do: 5
 
   def index(conn, _params) do
-    residents = Residents.list_residents()
+    residents = PrivateAccess.visible(conn, Residents.list_residents())
     render(conn, "index.json", residents: residents)
   end
 
@@ -151,7 +151,7 @@ defmodule BldgServerWeb.ResidentController do
   end
 
   def show(conn, %{"id" => id}) do
-    resident = Residents.get_resident!(id)
+    resident = PrivateAccess.see!(conn, Residents.get_resident!(id))
     render(conn, "show.json", resident: resident)
   end
 
@@ -189,14 +189,14 @@ defmodule BldgServerWeb.ResidentController do
   def look(conn, %{"flr" => flr}) do
     # unescape the flr parameter
     decoded_flr = URI.decode(flr)
-    residents = Residents.list_residents_in_flr(decoded_flr)
+    residents = PrivateAccess.visible(conn, Residents.list_residents_in_flr(decoded_flr))
     render(conn, "look.json", residents: residents)
   end
 
   def scan(conn, %{"flr" => flr}) do
     # unescape the flr parameter
     decoded_flr = URI.decode(flr)
-    residents = Residents.list_all_residents_in_flr(decoded_flr)
+    residents = PrivateAccess.visible(conn, Residents.list_all_residents_in_flr(decoded_flr))
     render(conn, "look.json", residents: residents)
   end
 

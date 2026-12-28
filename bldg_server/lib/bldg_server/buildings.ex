@@ -138,6 +138,9 @@ defmodule BldgServer.Buildings do
     Repo.all(q)
   end
 
+  # What failed inside a private bldg is not told to the containers above it.
+  def notify_bldg_created({:error, %Bldg{private: true}}, _action, _subject, _msg), do: :ok
+
   def notify_bldg_created(
         {:error,
          %BldgServer.Buildings.Bldg{name: name, flr: container_flr, flr_url: container_flr_url}},
@@ -269,7 +272,8 @@ defmodule BldgServer.Buildings do
     # Stop at the root: the ground floor sits on itself (flr "g" -> container_addr
     # "g", which equals its own address), so without the `!= address` guard the
     # walk recurses into the ground floor forever.
-    if container_addr != "" and container_addr != address do
+    # And at a private bldg: the note names what is inside it, and the containers above keep it to be read.
+    if container_addr != "" and container_addr != address and not created_bldg.private do
       container = get_bldg!(container_addr)
 
       msg = %{
@@ -312,7 +316,8 @@ defmodule BldgServer.Buildings do
 
     # Stop at the root: see notify_bldg_created/4 — guard against the ground
     # floor (container_addr == its own address) to avoid infinite recursion.
-    if container_addr != "" and container_addr != address do
+    # And at a private bldg: the note names what is inside it, and the containers above keep it to be read.
+    if container_addr != "" and container_addr != address and not updated_bldg.private do
       container = get_bldg!(container_addr)
 
       msg = %{
@@ -654,26 +659,19 @@ defmodule BldgServer.Buildings do
   - "floor:g"
   """
   def broadcast_to_floor_and_ancestors(flr, event, payload) do
-    # Broadcast to the direct floor
-    BldgServerWeb.Endpoint.broadcast!("floor:#{flr}", event, payload)
-
-    # Walk up ancestor floors
-    parts = String.split(flr, address_delimiter())
-    broadcast_ancestor_floors(parts, event, payload)
+    # What is inside a private bldg, and the bldg itself, is not told to the floors around it.
+    [flr | ancestor_floors(String.split(flr, address_delimiter()))]
+    |> BldgServer.Privacy.floors_told(payload[:address] || flr)
+    |> Enum.each(&BldgServerWeb.Endpoint.broadcast!("floor:#{&1}", event, payload))
   end
 
-  defp broadcast_ancestor_floors(parts, event, payload) when length(parts) <= 1, do: :ok
+  # Remove the last 2 segments (bldg + floor) to get to the parent floor
+  # e.g., ["g", "b(1,2)", "l0", "b(3,4)", "l0"] -> ["g", "b(1,2)", "l0"] -> ["g"]
+  defp ancestor_floors(parts) when length(parts) <= 2, do: []
 
-  defp broadcast_ancestor_floors(parts, event, payload) do
-    # Remove the last 2 segments (bldg + floor) to get to the parent floor
-    # e.g., ["g", "b(1,2)", "l0", "b(3,4)", "l0"] -> ["g", "b(1,2)", "l0"] -> ["g"]
-    parent_parts = Enum.slice(parts, 0, length(parts) - 2)
-    parent_flr = Enum.join(parent_parts, address_delimiter())
-
-    if parent_flr != "" do
-      BldgServerWeb.Endpoint.broadcast!("floor:#{parent_flr}", event, payload)
-      broadcast_ancestor_floors(parent_parts, event, payload)
-    end
+  defp ancestor_floors(parts) do
+    parent_parts = Enum.drop(parts, -2)
+    [Enum.join(parent_parts, address_delimiter()) | ancestor_floors(parent_parts)]
   end
 
   # This didn't work - update wasn't really applied

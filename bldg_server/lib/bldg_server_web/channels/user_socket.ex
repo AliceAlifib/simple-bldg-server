@@ -2,7 +2,8 @@ defmodule BldgServerWeb.UserSocket do
   use Phoenix.Socket
 
   require Logger
-  alias BldgServerWeb.{ResidentAuth, BatteryAuth}
+  alias BldgServer.{Batteries, Privacy}
+  alias BldgServerWeb.ResidentAuth
 
   ## Channels
   channel "floor:*", BldgServerWeb.FloorChannel
@@ -14,6 +15,10 @@ defmodule BldgServerWeb.UserSocket do
   def connect(params, socket, _connect_info) do
     token = Map.get(params, "token")
     resident = ResidentAuth.resident_from_token(token)
+    service = ResidentAuth.service_token?(token)
+    battery = Batteries.authenticate_battery_key(token)
+    # who this is to a private bldg (BldgServer.Privacy)
+    socket = assign(socket, :viewer, Privacy.viewer(resident: resident, service: service, battery: battery))
 
     cond do
       resident ->
@@ -22,8 +27,13 @@ defmodule BldgServerWeb.UserSocket do
       # Machine principals (a battery — e.g. file-system-battery's floor-channel
       # transport — or the trusted service) authenticate with their key as the
       # `token` param.
-      ResidentAuth.service_token?(token) || BatteryAuth.battery_key?(token) ->
+      service || battery ->
         {:ok, socket |> assign(:current_resident, nil) |> assign(:machine_authed, true)}
+
+      # Will show a view token when it joins a floor: there, and not here, because what is in the connect
+      # params is in the address of the request and so in logs. Until then it is nobody and joins nothing.
+      params["view"] == "1" ->
+        {:ok, socket |> assign(:current_resident, nil) |> assign(:machine_authed, false)}
 
       ResidentAuth.enforce_auth?() ->
         :error

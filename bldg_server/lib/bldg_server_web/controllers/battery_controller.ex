@@ -4,12 +4,12 @@ defmodule BldgServerWeb.BatteryController do
 
   alias BldgServer.Batteries
   alias BldgServer.Batteries.Battery
-  alias BldgServerWeb.ResidentAuth
+  alias BldgServerWeb.{PrivateAccess, ResidentAuth}
 
   action_fallback(BldgServerWeb.FallbackController)
 
   def index(conn, _params) do
-    batteries = Batteries.list_batteries()
+    batteries = PrivateAccess.visible(conn, Batteries.list_batteries())
     render(conn, "index.json", batteries: batteries)
   end
 
@@ -133,12 +133,12 @@ defmodule BldgServerWeb.BatteryController do
   end
 
   def show(conn, %{"id" => id}) do
-    battery = Batteries.get_battery!(id)
+    battery = PrivateAccess.see!(conn, Batteries.get_battery!(id))
     render(conn, "show.json", battery: battery)
   end
 
   def update(conn, %{"id" => id, "battery" => battery_params}) do
-    battery = Batteries.get_battery!(id)
+    battery = PrivateAccess.see!(conn, Batteries.get_battery!(id))
 
     with {:ok, %Battery{} = battery} <- Batteries.update_battery(battery, battery_params) do
       render(conn, "show.json", battery: battery)
@@ -146,7 +146,7 @@ defmodule BldgServerWeb.BatteryController do
   end
 
   def delete(conn, %{"id" => id}) do
-    battery = Batteries.get_battery!(id)
+    battery = PrivateAccess.see!(conn, Batteries.get_battery!(id))
 
     with {:ok, %Battery{}} <- Batteries.delete_battery(battery) do
       send_resp(conn, :no_content, "")

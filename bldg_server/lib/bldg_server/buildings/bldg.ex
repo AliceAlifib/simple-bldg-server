@@ -39,6 +39,9 @@ defmodule BldgServer.Buildings.Bldg do
     field(:color, :string)
     field(:size, :string)
     field(:variant, :string)
+    # set by BldgServer.Privacy only, never cast from a request
+    field(:private, :boolean, default: false)
+    field(:private_credential_id, :integer)
 
     timestamps()
   end
